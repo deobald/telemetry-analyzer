@@ -1,15 +1,24 @@
 #!/usr/bin/env node
-import { readFileSync as readPackage } from "node:fs";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { Window } from "./analysis.ts";
-import { markdown } from "./markdown.ts";
+import { FieldFilter } from "./field-filter.ts";
+import { Grouping } from "./grouping.ts";
+import { renderMarkdown } from "./markdown.ts";
+import { DurationField, OutcomeField } from "./observation.ts";
+import { ObservationWindow } from "./observation-window.ts";
 import { readRecords } from "./records.ts";
+import { TelemetryQuery } from "./telemetry-query.ts";
+import { TelemetryReport } from "./telemetry-report.ts";
 
-async function main() {
-  if (process.argv.length === 3 && process.argv[2] === "--version")
-    return console.log(JSON.parse(readPackage(new URL("../package.json", import.meta.url), "utf8")).version);
+const USAGE =
+  "telemetry-analyzer FILE [--group field,...] [--normalize field] [--status field --errors error,failed] [--duration field] [--where key=value] [--baseline FILE] [--json]";
 
-  const { positionals, values } = parseArgs({
+const DEFAULT_ERROR_VALUES = "error,failed";
+
+type Arguments = ReturnType<typeof parseArguments>;
+
+function parseArguments() {
+  return parseArgs({
     allowPositionals: true,
     options: {
       help: { type: "boolean" },
@@ -23,37 +32,40 @@ async function main() {
       json: { type: "boolean" },
     },
   });
-  if (values.help)
-    return console.log(
-      "telemetry-analyzer FILE [--group field,...] [--normalize field] [--status field --errors error,failed] [--duration field] [--where key=value] [--baseline FILE] [--json]",
-    );
-  if (positionals.length !== 1) throw Error("Supply one input file. See --help");
-  const q = {
-    normalize: values.normalize,
-    fields: values.group?.split(",") ?? [],
-    status: values.status,
-    errors: (values.errors ?? "error,failed").split(","),
-    duration: values.duration,
-    filters: values.where ?? [],
-  };
-  if (values.normalize && !q.fields.includes(values.normalize)) throw Error("Normalize a grouping field");
-  if (q.filters.some((f) => f.indexOf("=") < 1)) throw Error("Expected --where key=value");
-  const current = Window.collect(readRecords(positionals[0]), q);
-  const previous = values.baseline ? Window.collect(readRecords(values.baseline), q) : undefined;
-  const groups = current.compare(previous);
-  const summary = {
-    fields: q.fields,
-    rows: current.rows,
-    matched: current.matched,
-    baselineRows: previous?.rows,
-    baselineMatched: previous?.matched,
-    groups,
-  };
-  if (values.json) return console.log(JSON.stringify(summary, null, 2));
-  console.log(markdown(current, previous, q, groups));
 }
 
-main().catch((error) => {
-  console.error(error.message);
+function buildQuery({ values }: Arguments) {
+  const grouping = new Grouping(values.group?.split(",") ?? [], values.normalize);
+  const filters = (values.where ?? []).map((condition) => FieldFilter.parse(condition));
+  const errorValues = (values.errors ?? DEFAULT_ERROR_VALUES).split(",");
+  const outcome = values.status ? new OutcomeField(values.status, errorValues) : undefined;
+  const duration = values.duration ? new DurationField(values.duration) : undefined;
+  return new TelemetryQuery({ grouping, filters, outcome, duration });
+}
+
+function packageVersion() {
+  return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+}
+
+function main() {
+  if (process.argv.length === 3 && process.argv[2] === "--version") return console.log(packageVersion());
+
+  const args = parseArguments();
+  if (args.values.help) return console.log(USAGE);
+  if (args.positionals.length !== 1) throw Error("Supply one input file. See --help");
+
+  const query = buildQuery(args);
+  const current = ObservationWindow.collect(readRecords(args.positionals[0]), query);
+  const baseline = args.values.baseline
+    ? ObservationWindow.collect(readRecords(args.values.baseline), query)
+    : undefined;
+  const report = new TelemetryReport(query.grouping.fieldNames, current, baseline);
+  console.log(args.values.json ? JSON.stringify(report, null, 2) : renderMarkdown(report));
+}
+
+try {
+  main();
+} catch (error) {
+  console.error((error as Error).message);
   process.exitCode = 1;
-});
+}

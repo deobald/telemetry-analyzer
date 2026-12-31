@@ -1,51 +1,71 @@
-import type { Query, Window } from "./analysis.ts";
+import type { GroupComparison } from "./group-comparison.ts";
+import type { GroupKey } from "./grouping.ts";
+import type { TelemetryReport } from "./telemetry-report.ts";
 
-export function markdown(
-  current: Window,
-  previous: Window | undefined,
-  query: Query,
-  groups: ReturnType<Window["compare"]>,
-) {
-  const lines: string[] = [];
-  lines.push(
-    "# Telemetry\n\nMatched " +
-      current.matched +
-      " of " +
-      current.rows +
-      " rows." +
-      (previous ? ` Baseline ${previous.matched} of ${previous.rows}.` : ""),
-  );
-  lines.push(
-    "\n| " +
-      (query.fields.join(", ") || "Group") +
-      " | Window | Rows | Errors / observed | Rate | Timed | p50 | p95 | Δ rows | Δ rate (pp) | Δ p95 |\n|---|---|---|---|---|---|---|---|---|---|---|",
-  );
-  for (const group of groups) {
-    const stats = group.count === undefined ? group.baseline : group;
-    if (!stats) throw Error("Missing group statistics");
-    const key =
-      group.key
-        .map((x) => (x ?? "(missing)").replace(/[\r\n]/g, " ").replace(/[\\|<>*_\x60[\]]/g, "\\$&"))
-        .join(", ") || "All";
-    lines.push(
-      "| " +
-        [
-          key,
-          group.state,
-          stats.count,
-          stats.observed ? `${stats.errors}/${stats.observed}` : "—",
-          stats.rate == null ? "—" : `${(100 * stats.rate).toFixed(2)}%`,
-          stats.timed,
-          stats.p50,
-          stats.p95,
-          group.change?.count,
-          group.change?.rate == null ? null : (group.change.rate * 100).toFixed(2),
-          group.change?.p95,
-        ]
-          .map((x) => x ?? "—")
-          .join(" | ") +
-        " |",
-    );
-  }
-  return lines.join("\n");
+const NOT_AVAILABLE = "—";
+const COLUMNS = [
+  "Window",
+  "Rows",
+  "Errors / observed",
+  "Rate",
+  "Timed",
+  "p50",
+  "p95",
+  "Δ rows",
+  "Δ rate (pp)",
+  "Δ p95",
+];
+
+type Cell = string | number | null | undefined;
+
+/** Renders a report as a Markdown table. Group values come from exported data, so they are escaped as text. */
+export function renderMarkdown(report: TelemetryReport) {
+  return [renderIntroduction(report), renderTableHeader(report), ...report.groups.map(renderGroupRow)].join("\n");
+}
+
+function renderIntroduction({ current, baseline }: TelemetryReport) {
+  const baselineSentence = baseline ? ` Baseline ${baseline.matched} of ${baseline.rows}.` : "";
+  return `# Telemetry\n\nMatched ${current.matched} of ${current.rows} rows.${baselineSentence}`;
+}
+
+function renderTableHeader(report: TelemetryReport) {
+  const groupColumn = report.fieldNames.join(", ") || "Group";
+  const columns = [groupColumn, ...COLUMNS];
+  return `\n${renderRow(columns)}\n|${"---|".repeat(columns.length)}`;
+}
+
+function renderGroupRow(group: GroupComparison) {
+  const stats = group.displayed;
+  const change = group.change;
+  return renderRow([
+    renderKey(group.key),
+    group.presence,
+    stats.count,
+    stats.observed ? `${stats.errors}/${stats.observed}` : NOT_AVAILABLE,
+    stats.rate === null ? NOT_AVAILABLE : `${asPercentage(stats.rate)}%`,
+    stats.timed,
+    stats.p50,
+    stats.p95,
+    change?.count,
+    change?.rate == null ? null : asPercentage(change.rate),
+    change?.p95,
+  ]);
+}
+
+function renderRow(cells: readonly Cell[]) {
+  return `| ${cells.map((cell) => cell ?? NOT_AVAILABLE).join(" | ")} |`;
+}
+
+function renderKey(key: GroupKey) {
+  return key.map((value) => escapeText(value ?? "(missing)")).join(", ") || "All";
+}
+
+/** Keeps exported values from breaking the table or rendering as links, images or emphasis. */
+function escapeText(value: string) {
+  return value.replace(/[\r\n]/g, " ").replace(/[\\|<>*_\x60[\]]/g, "\\$&");
+}
+
+/** Rates are fractions; a rate change is shown in percentage points. */
+function asPercentage(fraction: number) {
+  return (100 * fraction).toFixed(2);
 }

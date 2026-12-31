@@ -86,12 +86,57 @@ test("prints the package version", async (t) => {
   assert.equal((await run("--version")).stdout.trim(), version);
 });
 
-import { Window } from "./src/analysis.ts";
+import { FieldFilter } from "./src/field-filter.ts";
+import { FieldPath } from "./src/field-path.ts";
+import { nearestRank } from "./src/group-statistics.ts";
+import { Grouping, normalizeVariableParts } from "./src/grouping.ts";
+import { DurationField, OutcomeField } from "./src/observation.ts";
+import { ObservationWindow } from "./src/observation-window.ts";
+import { TelemetryQuery } from "./src/telemetry-query.ts";
 
-const query = { fields: [], filters: [], errors: ["error"], status: "status", duration: "ms" };
+const query = new TelemetryQuery({
+  grouping: new Grouping([]),
+  filters: [],
+  outcome: new OutcomeField("status", ["error"]),
+  duration: new DurationField("ms"),
+});
 
 test("zero latency remains a measurement", () => {
-  const [group] = Window.collect([{ ms: 0, status: null }], query).compare();
-  assert.equal(group.p95, 0);
-  assert.equal(group.rate, null);
+  const [group] = ObservationWindow.collect([{ ms: 0, status: null }], query).compareWith();
+  assert.equal(group.current.p95, 0);
+  assert.equal(group.current.rate, null);
+});
+
+test("a literal key takes precedence over a nested path", () => {
+  assert.equal(new FieldPath("app.id").readFrom({ "app.id": "flat", app: { id: "nested" } }), "flat");
+});
+
+test("a nested path reads through objects", () => {
+  assert.equal(new FieldPath("app.id").readFrom({ app: { id: 7 } }), "7");
+});
+
+test("a filter value may contain an equals sign", () => {
+  assert.ok(FieldFilter.parse("query=a=b").matches({ query: "a=b" }));
+});
+
+test("a filter needs a field name", () => {
+  assert.throws(() => FieldFilter.parse("=value"), /key=value/);
+});
+
+test("normalization replaces UUIDs and standalone integers", () => {
+  const message = "user 42 read 0b5e1c1e-9a8b-4c3d-8e7f-001122334455 on v2";
+  assert.equal(normalizeVariableParts(message), "user {number} read {uuid} on v2");
+});
+
+test("nearest rank picks an observed value", () => {
+  assert.equal(nearestRank([10, 20, 30, 40], 0.5), 20);
+  assert.equal(nearestRank([], 0.95), null);
+});
+
+test("empty outcomes are unobserved rather than successful", () => {
+  assert.equal(new OutcomeField("result", ["error"]).classify({ result: "" }), "unobserved");
+});
+
+test("a negative duration is rejected", () => {
+  assert.throws(() => new DurationField("ms").measure({ ms: -1 }), /Invalid duration/);
 });

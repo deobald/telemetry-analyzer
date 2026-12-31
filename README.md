@@ -25,7 +25,7 @@ The save group has two rows, one error in two observed outcomes, and p95 of 40. 
 - `--status result` counts exact `error,failed` outcomes by default. Customize with `--errors 500,503`. Empty outcomes are excluded from the rate. A log row can represent multiple messages for a single request. Use one row per attempt for failure rates.
 - `--duration ms` accepts finite nonnegative values in a consistent unit. Empty values are excluded. Percentiles use nearest rank. Matched deltas are current minus baseline. JSON rates are fractions, Markdown rate changes use percentage points. New and baseline-only groups display their available window and have no delta.
 
-Run `npm ci`, `npm run check` and `npm run build` to develop. Try `node src/cli.ts --help`. Invalid inputs exit 1. Use `--version` to check the installed release. Use `-` for a JSON array on standard input.
+Run `mise install` for Node 24, then `npm ci`, `npm run check` and `npm run build` to develop. Try `node src/cli.ts --help`. Invalid inputs exit 1. Use `--version` to check the installed release. Use `-` for a JSON array on standard input.
 
 Use `npm run lint` for diagnostics and `npm run format` to format source and tests. The prepack check verifies formatting, imports, lint, types, and tests.
 
