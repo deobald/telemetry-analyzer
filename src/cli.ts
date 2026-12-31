@@ -8,7 +8,7 @@ import { DurationField, OutcomeField } from "./observation.ts";
 import { ObservationWindow } from "./observation-window.ts";
 import { readRecords } from "./records.ts";
 import { TelemetryQuery } from "./telemetry-query.ts";
-import { TelemetryReport } from "./telemetry-report.ts";
+import { buildReport } from "./telemetry-report.ts";
 
 const USAGE =
   "telemetry-analyzer FILE [--group field,...] [--normalize field] [--status field --errors error,failed] [--duration field] [--where key=value] [--baseline FILE] [--json]";
@@ -36,7 +36,7 @@ function parseArguments() {
 
 function buildQuery({ values }: Arguments) {
   const grouping = new Grouping(values.group?.split(",") ?? [], values.normalize);
-  const filters = (values.where ?? []).map((condition) => FieldFilter.parse(condition));
+  const filters = (values.where ?? []).map(FieldFilter.parse);
   const errorValues = (values.errors ?? DEFAULT_ERROR_VALUES).split(",");
   const outcome = values.status ? new OutcomeField(values.status, errorValues) : undefined;
   const duration = values.duration ? new DurationField(values.duration) : undefined;
@@ -59,7 +59,7 @@ function main() {
   const baseline = args.values.baseline
     ? ObservationWindow.collect(readRecords(args.values.baseline), query)
     : undefined;
-  const report = new TelemetryReport(query.grouping.fieldNames, current, baseline);
+  const report = buildReport(query.fieldNames, current, baseline);
   console.log(args.values.json ? JSON.stringify(report, null, 2) : renderMarkdown(report));
 }
 

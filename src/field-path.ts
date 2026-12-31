@@ -9,9 +9,11 @@ export type TelemetryRecord = Readonly<Record<string, unknown>>;
  */
 export class FieldPath {
   readonly name: string;
+  private readonly parts: readonly string[];
 
   constructor(name: string) {
     this.name = name;
+    this.parts = name.split(".");
   }
 
   /** The field's scalar value as text, or null when the field is absent or empty. */
@@ -29,7 +31,7 @@ export class FieldPath {
 
   private readNested(record: TelemetryRecord): unknown {
     let value: unknown = record;
-    for (const part of this.name.split(".")) {
+    for (const part of this.parts) {
       if (!isObject(value) || !Object.hasOwn(value, part)) return null;
       value = value[part];
     }

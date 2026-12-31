@@ -140,3 +140,11 @@ test("empty outcomes are unobserved rather than successful", () => {
 test("a negative duration is rejected", () => {
   assert.throws(() => new DurationField("ms").measure({ ms: -1 }), /Invalid duration/);
 });
+
+test("field validation uses all rows even when a filter excludes the only row with a duration", async (t) => {
+  const { write, run } = fixture(t);
+  write("rows.json", [{ kind: "request" }, { kind: "other", timing: { ms: 12 } }]);
+  const { stdout } = await run("rows.json", "--where", "kind=request", "--duration", "timing.ms", "--json");
+  const { rows, matched, groups } = JSON.parse(stdout);
+  assert.deepEqual([rows, matched, groups[0].timed], [2, 1, 0]);
+});

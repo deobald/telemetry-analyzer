@@ -1,40 +1,46 @@
 import type { FieldFilter } from "./field-filter.ts";
-import type { FieldPath, TelemetryRecord } from "./field-path.ts";
+import type { TelemetryRecord } from "./field-path.ts";
 import type { Grouping } from "./grouping.ts";
 import type { DurationField, Observation, OutcomeField } from "./observation.ts";
 
-/** Everything the command line asks of one observation window. The same query is applied to the baseline. */
+type QueryFields = {
+  grouping: Grouping;
+  filters: readonly FieldFilter[];
+  outcome?: OutcomeField;
+  duration?: DurationField;
+};
+
+/** Interprets both exports with the same selection and measurement rules. */
 export class TelemetryQuery {
-  readonly grouping: Grouping;
-  private readonly filters: readonly FieldFilter[];
-  private readonly outcome?: OutcomeField;
-  private readonly duration?: DurationField;
+  private readonly fields: QueryFields;
 
-  constructor(parts: {
-    grouping: Grouping;
-    filters: readonly FieldFilter[];
-    outcome?: OutcomeField;
-    duration?: DurationField;
-  }) {
-    this.grouping = parts.grouping;
-    this.filters = parts.filters;
-    this.outcome = parts.outcome;
-    this.duration = parts.duration;
+  constructor(fields: QueryFields) {
+    this.fields = fields;
   }
 
-  referencedFields(): FieldPath[] {
-    const optional = [this.outcome?.field, this.duration?.field].filter((field) => field !== undefined);
-    return [...this.grouping.fields, ...optional, ...this.filters.map((filter) => filter.field)];
+  get fieldNames() {
+    return this.fields.grouping.fieldNames;
   }
 
-  selects(record: TelemetryRecord) {
-    return this.filters.every((filter) => filter.matches(record));
+  /** Check the whole export before filtering. A sparse field may occur only on excluded records. */
+  selectFrom(records: readonly TelemetryRecord[]) {
+    if (!records.length) return [];
+    const { grouping, outcome, duration, filters } = this.fields;
+    const fields = [...grouping.fields, outcome?.field, duration?.field, ...filters.map((filter) => filter.field)];
+    for (const field of fields) {
+      if (field && !records.some((record) => field.isPresentIn(record))) throw Error(`Unknown field ${field.name}`);
+    }
+    return records.filter((record) => filters.every((filter) => filter.matches(record)));
+  }
+
+  groupKey(record: TelemetryRecord) {
+    return this.fields.grouping.keyFor(record);
   }
 
   observe(record: TelemetryRecord): Observation {
     return {
-      outcome: this.outcome?.classify(record) ?? "unobserved",
-      duration: this.duration?.measure(record) ?? null,
+      outcome: this.fields.outcome?.classify(record) ?? "unobserved",
+      duration: this.fields.duration?.measure(record) ?? null,
     };
   }
 }

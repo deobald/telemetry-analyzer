@@ -23,13 +23,13 @@ export function renderMarkdown(report: TelemetryReport) {
   return [renderIntroduction(report), renderTableHeader(report), ...report.groups.map(renderGroupRow)].join("\n");
 }
 
-function renderIntroduction({ current, baseline }: TelemetryReport) {
-  const baselineSentence = baseline ? ` Baseline ${baseline.matched} of ${baseline.rows}.` : "";
-  return `# Telemetry\n\nMatched ${current.matched} of ${current.rows} rows.${baselineSentence}`;
+function renderIntroduction({ rows, matched, baselineRows, baselineMatched }: TelemetryReport) {
+  const baseline = baselineRows === undefined ? "" : ` Baseline ${baselineMatched} of ${baselineRows}.`;
+  return `# Telemetry\n\nMatched ${matched} of ${rows} rows.${baseline}`;
 }
 
 function renderTableHeader(report: TelemetryReport) {
-  const groupColumn = report.fieldNames.join(", ") || "Group";
+  const groupColumn = report.fields.join(", ") || "Group";
   const columns = [groupColumn, ...COLUMNS];
   return `\n${renderRow(columns)}\n|${"---|".repeat(columns.length)}`;
 }

@@ -1,29 +1,15 @@
-import type { GroupComparison } from "./group-comparison.ts";
 import type { ObservationWindow } from "./observation-window.ts";
 
-/** The result of one run: the current window, the optional baseline, and the comparison of their groups. */
-export class TelemetryReport {
-  readonly fieldNames: readonly string[];
-  readonly current: ObservationWindow;
-  readonly baseline?: ObservationWindow;
-  readonly groups: readonly GroupComparison[];
+export type TelemetryReport = ReturnType<typeof buildReport>;
 
-  constructor(fieldNames: readonly string[], current: ObservationWindow, baseline?: ObservationWindow) {
-    this.fieldNames = fieldNames;
-    this.current = current;
-    this.baseline = baseline;
-    this.groups = current.compareWith(baseline);
-  }
-
-  /** Published JSON shape for `--json`. */
-  toJSON() {
-    return {
-      fields: this.fieldNames,
-      rows: this.current.rows,
-      matched: this.current.matched,
-      baselineRows: this.baseline?.rows,
-      baselineMatched: this.baseline?.matched,
-      groups: this.groups,
-    };
-  }
+/** JSON and Markdown share one comparison, including groups seen only in the baseline. */
+export function buildReport(fields: readonly string[], current: ObservationWindow, baseline?: ObservationWindow) {
+  return {
+    fields,
+    rows: current.rows,
+    matched: current.matched,
+    baselineRows: baseline?.rows,
+    baselineMatched: baseline?.matched,
+    groups: current.compareWith(baseline),
+  };
 }
