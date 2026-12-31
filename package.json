@@ -1,0 +1,33 @@
+{
+  "name": "telemetry-analyzer",
+  "version": "0.1.0",
+  "description": "Group logs and compare telemetry across observation windows",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "telemetry-analyzer": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "PUBLISHING.md"
+  ],
+  "scripts": {
+    "lint": "biome lint src test.mjs",
+    "format": "biome format --write src test.mjs",
+    "check": "biome check --error-on-warnings src test.mjs && tsc --noEmit && npm test",
+    "test": "node --test test.mjs",
+    "build": "tsc",
+    "prepack": "npm run check && npm run build"
+  },
+  "dependencies": {
+    "csv-parse": "^6"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "^24",
+    "typescript": "~5.9.3"
+  }
+}
